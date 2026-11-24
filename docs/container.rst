@@ -17,7 +17,7 @@ Create a directory for your analysis and save in it a script called ``set_dirs.s
     # Run this file using "source set_dirs.sh" to set the following variable
     DATA=/nobackup/proj/my_account/data
 
-Download the apptainer container file `kogwas.sif <https://zenodo.org/records/20160045>`_ and save it in your analysis directory or somewhere accessible.
+Download the apptainer container file `kogwas.sif <https://zenodo.org/records/24507270>`_ and save it in your analysis directory or somewhere accessible.
 
 Create an ``hpc`` directory to save scripts to run the data preparation and analysis.
 
