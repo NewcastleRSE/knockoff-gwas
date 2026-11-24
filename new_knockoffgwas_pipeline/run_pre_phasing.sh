@@ -39,11 +39,6 @@ TMP_DIR=$DATA"/tmp"
 mkdir -p $4
 mkdir -p $TMP_DIR
 
-# Make Phenotype file if it does not exist
-if [ ! -e "$2_phenotypes.txt" ]; then
-    Rscript --vanilla $SCRIPTPATH/knockoffgwas_pipeline/new_bits/make_phenotype_file_from_fam.R $1 $2 $3 &>> $LOG_FILE
-fi
-
 # Setup spinner for long jobs
 source "$SCRIPTPATH/knockoffgwas_pipeline/misc/spinner.sh"
 
@@ -67,6 +62,11 @@ for CHR in $CHR_LIST; do
 
     # Convert.fam file to numbered IDs
     Rscript --vanilla $SCRIPTPATH/knockoffgwas_pipeline/new_bits/convert_fam_format.R "$2_original_chr"$CHR".fam" $GENO_FAM   
+
+    # Make Phenotype file if it does not exist
+    if [ ! -e "$2_phenotypes.txt" ]; then
+        Rscript --vanilla $SCRIPTPATH/knockoffgwas_pipeline/new_bits/make_phenotype_file_from_fam.R $1 $2 $3 &>> $LOG_FILE
+    fi
 
     # Create .vcf file
     plink2 --bfile "$2_chr"$CHR --recode vcf --out "$2_chr"$CHR &>> $LOG_FILE
