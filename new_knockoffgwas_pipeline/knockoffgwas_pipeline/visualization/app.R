@@ -18,8 +18,14 @@ print(getwd())
 gwas_dir <- "../../../pbc_analysis/results_gwas"
 use_plink_gwas <- FALSE
 
-annotations <- load_annotations(".")
-genes <- unique(annotations$Exons.canonical$name2)
+# Cache annotations by build, loading only when requested.
+annotation_cache <- new.env(parent = emptyenv())
+get_annotations <- function(build) {
+  if (!exists(build, envir = annotation_cache, inherits = FALSE)) {
+    annotation_cache[[build]] <- load_annotations(".", build)
+  }
+  annotation_cache[[build]]
+}
 
 # create user interface
 ui <- fluidPage(theme = "theme.css",
@@ -69,7 +75,17 @@ ui <- fluidPage(theme = "theme.css",
         #selectInput(inputId = 'phenotype', label = 'Phenotype', choices = c(phenotypes)),
         fluidRow(
         column(6,
-               verticalLayout(uiOutput("ui_chr_select"),
+               verticalLayout(selectInput("genome_build", "Genome build",
+                                 choices = c("Select build" = "", "GRCh37 (hg19)" = "hg19",
+                                             "GRCh38 (hg38)" = "hg38")),
+                              div(
+                                style = "margin-top: -12px; margin-bottom: 15px;",
+                                tags$small(
+                                  tags$strong("Loaded: "),
+                                  textOutput("genome_build_status", inline = TRUE)
+                                )
+                              ),
+                               uiOutput("ui_chr_select"),
                               actionButton("load.results", "Load results")
                              )
               )
@@ -178,6 +194,9 @@ server <- function(input, output, session) {
   # all parameters required to describe state of the app  
   state <- reactiveValues(
                          association_results = NULL,
+                         annotations = NULL,
+                         genome_build = NULL,
+                         lmm_dir = NULL,
                          chr = NULL,
                          res_dir = NULL, 
                          max.BP = NULL,
@@ -187,6 +206,22 @@ server <- function(input, output, session) {
                          slider.right = NULL,
                          highlight.gene = NULL)
   
+  annotations <- reactive({
+    req(state$annotations)
+    state$annotations
+  })
+  genes <- reactive({
+    if (is.null(state$annotations)) return(character(0))
+    sort(unique(state$annotations$Exons.canonical$name2))
+  })
+  output$genome_build_status <- renderText({
+    if (is.null(state$genome_build)) return("None")
+    paste0(state$genome_build,
+           if (is.null(state$annotations$Annotations.func)) " (no functional track)" else "",
+           if (!identical(input$genome_build, state$genome_build))
+             " — click Load results to apply selection" else "")
+  })
+
   # what to do if "Info" button is pressed
   observeEvent(input$info, {
     if(input$Tabset == "manhattan"){
@@ -219,6 +254,16 @@ server <- function(input, output, session) {
   # what to do if "Load association results" button is pressed
   observeEvent(input$load.results, {
     chr <- input$chr
+    if (!input$genome_build %in% c("hg19", "hg38")) {
+      showNotification("Please select the genome build of your results.", type = "error")
+      return(NULL)
+    }
+    new_annotations <- tryCatch(get_annotations(input$genome_build),
+      error = function(e) {
+        showNotification(conditionMessage(e), type = "error", duration = NULL)
+        NULL
+      })
+    if (is.null(new_annotations)) return(NULL)
     # clear error message
     output$message <- NULL
     # switch to the appropriate tab
@@ -234,7 +279,9 @@ server <- function(input, output, session) {
       is.null(state$chr) ||
       is.null(state$res_dir) ||
       chr != state$chr ||
-      current_dir != state$res_dir
+      current_dir != state$res_dir ||
+      !identical(res_lmm_dir_rv(), state$lmm_dir) ||
+      !identical(input$genome_build, state$genome_build)
     
     if (need_reload) {
       
@@ -277,6 +324,14 @@ server <- function(input, output, session) {
       return(NULL)
     }
     
+    state$annotations <- new_annotations
+    state$genome_build <- input$genome_build
+    state$res_dir <- current_dir
+    state$lmm_dir <- res_lmm_dir_rv()
+    if (is.null(new_annotations$Annotations.func)) {
+      showNotification("No matching functional annotations; track omitted.", type = "warning")
+    }
+
     # produce plot
     
     output$plot.manhattan <- renderPlot({
@@ -356,7 +411,7 @@ server <- function(input, output, session) {
           
           withProgress(message = 'Rendering plot...', value = 0, {
             suppressWarnings(
-            plot_combined_state(state, annotations))
+            plot_combined_state(state, annotations()))
           })
           
         })
@@ -375,15 +430,18 @@ server <- function(input, output, session) {
       output$message <- renderText({"Before clicking this button, first select a chromosome and
         load association results."})
     } else{
-       if(input$gene %in% genes){ # check if valid gene name was entered
+       if(input$gene %in% genes()){ # check if valid gene name was entered
          withProgress(message = 'Finding location of gene...', value = 0, {
            # clear placeholder
            output$placeholder.locus <- NULL
            # clear error message
            output$message <- NULL
            # set chromosome appropriately
-           filtered_exons <- filter(annotations$Exons.canonical, name2==input$gene)
-           state$chr <- filtered_exons$chrom[1]
+           filtered_exons <- filter(annotations()$Exons.canonical, name2==input$gene, chrom==state$chr)
+           if (nrow(filtered_exons) == 0) {
+             showNotification("Gene is not on the loaded chromosome.", type = "error")
+             return(NULL)
+           }
            print(head(state$association_results))
            state$max.BP <- max(state$association_results$Stats$BP.max) #max(filter(state$association_results$LMM, CHR==state$chr)$BP)
            # set center of gene to be center of window
@@ -404,7 +462,7 @@ server <- function(input, output, session) {
          # produce Chicago plot
          output$plot.annotations <- renderPlot({
            withProgress(message = 'Rendering plot...', value = 0, {
-               plot_combined_state(state, annotations)
+               plot_combined_state(state, annotations())
              })
          })
        } else{
@@ -436,7 +494,7 @@ server <- function(input, output, session) {
         output$plot.annotations <- renderPlot({
           suppressWarnings(
           withProgress(message = 'Rendering plot...', value = 0, {
-              plot_combined_state(state, annotations)
+              plot_combined_state(state, annotations())
             }))
         })
       }
@@ -469,7 +527,7 @@ server <- function(input, output, session) {
         output$plot.annotations <- renderPlot({
           withProgress(message = 'Rendering plot...', value = 0, {
             suppressWarnings(
-              plot_combined_state(state, annotations))
+              plot_combined_state(state, annotations()))
             })
         })
       }
@@ -513,7 +571,7 @@ server <- function(input, output, session) {
   # produce gene selection UI element
   output$ui_gene_select <- renderUI({
    autocomplete_input("gene", label = "Gene", value = state$highlight.gene,
-                      options = genes, width = "90%")
+                      options = genes(), width = "90%")
   })
   
   # produce chromosome selection UI element
@@ -637,10 +695,9 @@ server <- function(input, output, session) {
     
     req(state$chr, state$association_results)
     
-    png(file.path(res_dir_rv(), paste0("all-",today,".png") ), 2800, 1400, res=150)
-    
     # REBUILD the plot fresh
-    p<-plot_combined_state(state, annotations, include_genes = input$chicago_include_genes)
+    p<-plot_combined_state(state, annotations(), include_genes = input$chicago_include_genes)
+    png(file.path(res_dir_rv(), paste0("all-",state$genome_build,"-",today,".png") ), 2800, 1400, res=150)
     
     print(p)
     dev.off()

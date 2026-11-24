@@ -29,9 +29,28 @@ local.source <- function(script.name) {
 }
 local.source("utils_fdp.R")
 
-load_annotations <- function(data_dir) {
+load_annotations <- function(data_dir, build = c("hg19", "hg38")) {
+  build <- match.arg(build)
+  annotation_dir <- file.path(data_dir, "annotations", build)
+  # Preserve the original hg19 layout for backwards compatibility.
+  if (build == "hg19" && !dir.exists(annotation_dir)) {
+    annotation_dir <- file.path(data_dir, "annotations")
+  }
+  annotation_file <- function(name) {
+    path <- file.path(annotation_dir, name)
+    if (!file.exists(path) && file.exists(paste0(path, ".gz"))) {
+      path <- paste0(path, ".gz")
+    }
+    path
+  }
+  annotations.genes.file <- annotation_file("ncbiRefSeq.txt")
+  if (!file.exists(annotations.genes.file)) {
+    stop("Missing ", build, " gene annotations: ", annotations.genes.file)
+  }
+  Annotations.func <- NULL
   # Functional annotations
-  annotations.func.file <- sprintf("%s/annotations/wgEncodeBroadHmmGm12878HMM.txt", data_dir)
+  annotations.func.file <- annotation_file("wgEncodeBroadHmmGm12878HMM.txt")
+  if (file.exists(annotations.func.file)) {
   Annotations.func.raw <- read_tsv(annotations.func.file, 
                                    col_names = FALSE,
                                    col_types=cols(col_integer(), 
@@ -74,8 +93,9 @@ load_annotations <- function(data_dir) {
   Annotations.func <- Annotations.func %>%
     mutate(name=factor(name, levels=annotation.color.map$name, labels=annotation.color.map$name))
   
+  }
+
   # Gene annotations
-  annotations.genes.file <- sprintf("%s/annotations/ncbiRefSeq.txt", data_dir)
   Annotations.genes.raw <- read_tsv(annotations.genes.file, 
                                     col_names = FALSE,
                                     col_types=cols(col_integer(),
@@ -119,9 +139,8 @@ load_annotations <- function(data_dir) {
     ungroup() %>% group_by(name2) %>% top_n(1, Length) %>%
     inner_join(Exons, by=c("name", "name2")) 
   
-  annotations = c()
-  annotations$Annotations.func = Annotations.func
-  annotations$Exons.canonical = Exons.canonical
+  annotations <- list(Annotations.func = Annotations.func,
+                      Exons.canonical = Exons.canonical, build = build)
   
   return(annotations)
 }
