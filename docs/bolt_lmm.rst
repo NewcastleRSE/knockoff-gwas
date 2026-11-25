@@ -45,7 +45,7 @@ Create an HPC script to do the preprocessing in the ``hpc`` directory called ``b
     date
     echo "Running on $HOSTNAME PBC BOLT-LMM analysis"
 
-    ../new_knockoffgwas_pipeline/run_lmm.sh 1 22 $DATA/mydata pbc lmm_results $DATA"/tables/LDSCORE.1000G_EUR.GRCh38.tab.gz" $DATA"/tables/genetic_map_hg19_withX.txt.gz"
+    ../new_knockoffgwas_pipeline/run_lmm.sh 1 22 $DATA/mydata pbc lmm_results $DATA"/tables/LDSCORE.1000G_EUR.GRCh38.tab.gz" $DATA"/tables/genetic_map_hg38_withX.txt.gz"
 
     date
 
@@ -63,7 +63,7 @@ The linkage disequilibrium (LD) tables have been included as data download from 
 
 The genetic map tables have been downloaded in advance as appropriate for the PBC data we are using.
 
-Run the analysis as an array job on the HPC with the following command:
+Run the analysis as a job on the HPC with the following command:
 
 .. code-block:: none
 

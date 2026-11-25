@@ -18,6 +18,14 @@ To use the use the pipeline your data must be given in `binary <https://zzz.bwh.
 
 This will create the binary pedigree file, ``myfile.bed``, map file, ``myfile.bim``, and family file, ``myfile.fam`` required.
 
+The ``.fam`` file must have the sex and phenotype coded using the PLINK default format. That is, for sex: 1 = male, 2 = female and 0 = unknown. For the phenotype: 1 = control, 2 = case and 0 (or -9) = unknown.
+
+Ensure that sex is correctly coded in the input data before running the KnockoffGWAS pipeline. Sex information is required for the LASSO step, which will fail if this information is missing.
+
+The KnockoffGWAS pipeline uses RaPID, which does not support variants with duplicate base pair positions. Please ensure that all variant positions are unique within each chromosome before running the pipeline. This is particularly important when using PLINK-formatted data, as multiallelic sites may be represented by multiple entries with different allele pairings at the same genomic position.
+
+Ensure that variant IDs do not contain delimiter characters, such as colons (`:`), before running the KnockoffGWAS pipeline. We recommend using standard rsIDs where possible, although other unique variant identifiers without delimiters should also be suitable. Variant IDs in formats such as `chr:pos:a1:a2` can cause errors during the LASSO step, resulting in incomplete output statistics files. Users should rename such variants using unique, delimiter-free identifiers or exclude them before running the pipeline.
+
 Furthermore, to use this pipeline the files need to be separated by chromosome and be named ``<some_name>_chr<number>.bed`` so that they can be processed. Thus your files should look something like the following:
 
 .. code-block:: none
